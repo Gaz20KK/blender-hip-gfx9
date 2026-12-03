@@ -1,0 +1,2 @@
+#pragma once
+namespace std { struct exception {}; struct runtime_error : exception { runtime_error(const char*) {} }; }

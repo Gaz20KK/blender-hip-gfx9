@@ -1,0 +1,2 @@
+#pragma once
+namespace std { template<class C> struct char_traits; template<class C, class T = char_traits<C>> class basic_ostream; using ostream = basic_ostream<char>; }

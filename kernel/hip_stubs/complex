@@ -1,0 +1,2 @@
+#pragma once
+namespace std { template<class T> struct complex { T r, i; complex(T a=0, T b=0): r(a), i(b) {} T real() const { return r; } T imag() const { return i; } }; }

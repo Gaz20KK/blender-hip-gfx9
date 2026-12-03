@@ -1,0 +1,23 @@
+# Build outputs & binaries
+*.fatbin
+*.fatbin.zst
+*.dll
+*.so
+*.exe
+*.zip
+*.png
+*.blend
+*.blend1
+kernel/out/
+dist/
+
+# Local scratch & test files
+AGENTS.md
+PLAN.md
+test_blenders/
+kernel_override_b/
+/hip_stubs/
+/amdhip64_6_shim.c
+/amdhip64_6.def
+/hipew_ref.h
+/launch_blender_5.1_hip.cmd

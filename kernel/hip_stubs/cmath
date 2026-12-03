@@ -1,0 +1,15 @@
+#pragma once
+#include <math.h>
+#undef fpclassify
+#undef isfinite
+#undef isinf
+#undef isnan
+#undef isnormal
+#undef signbit
+#undef isgreater
+#undef isgreaterequal
+#undef isless
+#undef islessequal
+#undef islessgreater
+#undef isunordered
+namespace std { using ::fabs; using ::sqrt; using ::sin; using ::cos; using ::tan; using ::asin; using ::acos; using ::atan; using ::atan2; using ::pow; using ::exp; using ::log; using ::floor; using ::ceil; using ::fmod; }
