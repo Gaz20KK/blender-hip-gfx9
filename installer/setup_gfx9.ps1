@@ -14,6 +14,10 @@ if ($Action -eq "uninstall") {
     Write-Output "Removed shortcut: $shortcutPath"
   }
   if (Test-Path $installDir) {
+    $shadowDir = Join-Path $installDir "shadow"
+    if (Test-Path $shadowDir) {
+      cmd.exe /c "rmdir /s /q `"$shadowDir`"" | Out-Null
+    }
     Remove-Item $installDir -Recurse -Force
     Write-Output "Removed folder: $installDir"
   }
@@ -98,6 +102,12 @@ $kernelSrc = @(
   (Join-Path $rootDir "kernel\out\kernel_$arch.fatbin")
 ) | Where-Object { Test-Path $_ } | Select-Object -First 1
 
+$oidnHipSrc = @(
+  (Join-Path $scriptDir "OpenImageDenoise_device_hip.dll"),
+  (Join-Path $rootDir "oidn\OpenImageDenoise_device_hip.dll"),
+  (Join-Path $rootDir "OpenImageDenoise_device_hip.dll")
+) | Where-Object { Test-Path $_ } | Select-Object -First 1
+
 if (!$shimSrc) { Write-Error "amdhip64_6.dll not found."; exit 1 }
 if (!$launcherSrc) { Write-Error "blender-hip-launcher.exe not found."; exit 1 }
 
@@ -105,7 +115,41 @@ New-Item -ItemType Directory -Force -Path $installDir | Out-Null
 Remove-Item (Join-Path $installDir "amdhip64_6.dll"), (Join-Path $installDir "amdhip64_7.dll") -Force -ErrorAction SilentlyContinue
 Copy-Item $shimSrc (Join-Path $installDir $shimName) -Force
 Copy-Item $launcherSrc (Join-Path $installDir "blender-hip-launcher.exe") -Force
-Set-Content -Path (Join-Path $installDir "blender_path.txt") -Value $blenderExe -Encoding ASCII
+
+$launchExe = $blenderExe
+$blenderShared = Join-Path $blenderDir "blender.shared"
+if ($oidnHipSrc -and (Test-Path (Join-Path $blenderShared "OpenImageDenoise_device_hip.dll"))) {
+  $shadowDir = Join-Path $installDir "shadow"
+  if (Test-Path $shadowDir) {
+    cmd.exe /c "rmdir /s /q `"$shadowDir`"" | Out-Null
+  }
+  New-Item -ItemType Directory -Force -Path (Join-Path $shadowDir "blender.shared") | Out-Null
+
+  # link data directories via user-space junctions and copy runtime binaries
+  Get-ChildItem -Path $blenderDir | ForEach-Object {
+    if ($_.Name -eq "blender.shared") { return }
+    $dst = Join-Path $shadowDir $_.Name
+    if ($_.PSIsContainer) {
+      if ($_.Name -eq "blender.crt") {
+        Copy-Item -Recurse -Force $_.FullName $dst
+      } else {
+        New-Item -ItemType Junction -Path $dst -Target $_.FullName | Out-Null
+      }
+    } else {
+      Copy-Item $_.FullName $dst -Force
+    }
+  }
+
+  Get-ChildItem -Path $blenderShared -File | ForEach-Object {
+    if ($_.Name -eq "OpenImageDenoise_device_hip.dll") { return }
+    Copy-Item $_.FullName (Join-Path "$shadowDir\blender.shared" $_.Name) -Force
+  }
+  Copy-Item $oidnHipSrc (Join-Path "$shadowDir\blender.shared" "OpenImageDenoise_device_hip.dll") -Force
+  $launchExe = Join-Path $shadowDir "blender.exe"
+  Write-Output "Installed GPU OIDN (ROCm 5.7) in user-space shadow directory: $shadowDir"
+}
+
+Set-Content -Path (Join-Path $installDir "blender_path.txt") -Value $launchExe -Encoding ASCII
 
 if ($kernelSrc) {
   Copy-Item $kernelSrc (Join-Path $installDir "kernel_$arch.fatbin") -Force

@@ -1,6 +1,6 @@
 # blender-hip-gfx9
 
-Enable Cycles HIP GPU rendering on Windows for **AMD GFX9 (GCN 5.0)** GPUs in modern Blender releases without modifying Windows system files, GPU drivers, or Blender's installation directory.
+Enable Cycles HIP GPU rendering and GPU-accelerated OpenImageDenoise (OIDN) on Windows for **AMD GFX9 (GCN 5.0)** GPUs in modern Blender releases without modifying Windows system files, GPU drivers, or Blender's installation directory.
 
 ## Verified Blender Versions
 
@@ -38,7 +38,8 @@ No ROCm SDK or compiler installation is required for Windows end users.
 2. Double-click **`install.cmd`**:
    - Auto-detects your Blender directory and asks you to confirm or enter a custom path (supports standard, Steam, and portable installs).
    - Auto-detects your GFX9 architecture and Windows HIP runtime version.
-   - Installs the matching shim, native GUI launcher, and precompiled kernel into `%LOCALAPPDATA%\blender-hip-gfx9\`.
+   - Installs the matching shim, native GUI launcher, precompiled Cycles kernel, and ROCm 5.7 GPU OIDN module (`OpenImageDenoise_device_hip.dll`) into `%LOCALAPPDATA%\blender-hip-gfx9\`.
+   - Sets up a lightweight user-space shadow directory (`%LOCALAPPDATA%\blender-hip-gfx9\shadow\`) using NTFS junctions for Blender's data folders so Blender loads the ROCm 5.7 OIDN GPU module without touching `C:\Program Files`.
    - Creates a Desktop shortcut named **`Blender 5.1 (HIP GFX9)`** with Blender's official icon.
 3. Launch Blender from the Desktop shortcut, then open **Edit > Preferences > System > HIP** and enable your AMD GPU.
 
@@ -60,20 +61,34 @@ Test scene: 1024x1024, 128 samples, 8 bounces, no denoising (subdivided metallic
 
 On APUs with shared system memory, enabling only the GPU in Preferences with a tile size of `256` to `512` is recommended for medium and heavy scenes so CPU and iGPU do not compete for RAM bandwidth and power budget.
 
+### GPU OpenImageDenoise (OIDN 2.4.1) Benchmark (Ryzen 3 3200G / Vega 8 `gfx902`)
+
+1024x1024, 32 samples, `Prefilter: Accurate`, `Quality: High` (3 full UNet passes: albedo, normal, HDR):
+
+| Denoise Mode | Total Time | Estimated Denoise Time | Speedup vs CPU |
+| --- | --- | --- | --- |
+| No Denoising (Cycles HIP only) | `3.93s` | `0s` | - |
+| OIDN CPU (`AMD Ryzen 3 3200G`) | `16.22s` | `~12.29s` | `1.0x` |
+| OIDN GPU baseline (`128x128` tile only) | `13.13s` | `~9.20s` | `1.34x` |
+| **OIDN GPU optimized (`128x128` + `128x64` tiles)** | **`8.45s`** | **`~4.52s`** | **`2.72x`** |
+
 ## How It Works
 
 1. **Universal C Shim (`shim/`)**:
    - `amdhip64_6.dll` forwards HIP calls to `C:\Windows\System32\amdhip64.dll` via PE export forwarding, translates `hipGetDevicePropertiesR0600` and `hipMemoryType` across 2D/3D texture and pointer APIs, and satisfies Blender's driver and compute capability checks.
    - `amdhip64_7.dll` (experimental) forwards directly to `C:\Windows\System32\amdhip64_6.dll` for systems with HIP 6+ drivers.
-   - Both shims report `gfx1010` to Blender so Cycles invokes `hipModuleLoadData`, which the shim redirects to the local `kernel_<real_arch>.fatbin`. This removes any dependency on Cycles cache hashes and keeps Blender's installation and `%APPDATA%` folders untouched.
-2. **Native GUI Launcher (`launcher/blender-hip-launcher.exe`)**:
-   - Prepends `%LOCALAPPDATA%\blender-hip-gfx9\` to `PATH` for the child `blender.exe` process without flashing a console window and forwards command-line arguments (including `.blend` drag-and-drop).
-3. **Precompiled Kernels (`kernel/`)**:
+   - Both shims report `gcnArchName = "gfx1030"` with `major = 10, minor = 1` so Cycles enables GPU OIDN and invokes `hipModuleLoadData` (which the shim redirects to local `kernel_<real_arch>.fatbin`), while keeping HIP-RT disabled.
+2. **ROCm 5.7 GPU OpenImageDenoise (`oidn/OpenImageDenoise_device_hip.dll`)**:
+   - Built with Windows ROCm 5.7 (Code Object v4) and MSVC for all 8 GFX9 targets (`gfx900` through `gfx90c`), compatible with Blender's bundled `OpenImageDenoise.dll`, `OpenImageDenoise_core.dll`, and `OpenImageDenoise_device_cpu.dll` (so CPU OIDN fallback remains available when "Use GPU" is unchecked).
+   - Includes Composable Kernel (CK) fixes for GFX9 (`CK_BUFFER_RESOURCE_3RD_DWORD` and device arch guards) plus a custom `128x64` DL convolution tile configuration alongside the default `128x128` tile. Because most OIDN UNet layers have 32 to 64 output channels, the `128x64` tile eliminates half the wasted padding compute and cuts GPU denoise time roughly in half on Vega 8.
+3. **User-Space Shadow Directory & Native GUI Launcher (`launcher/blender-hip-launcher.exe`)**:
+   - `install.cmd` creates `%LOCALAPPDATA%\blender-hip-gfx9\shadow\` using NTFS directory junctions for Blender's large data folders and overrides only `blender.shared\OpenImageDenoise_device_hip.dll`, leaving Blender's installation directory completely untouched.
+   - `blender-hip-launcher.exe` prepends `%LOCALAPPDATA%\blender-hip-gfx9\` to `PATH` for the child `blender.exe` process without flashing a console window and forwards command-line arguments (including `.blend` drag-and-drop).
+4. **Precompiled Kernels (`kernel/`)**:
    - Built offline with ROCm 5.7 (`-O3 -ffast-math -DWITH_NANOVDB -DHIPCC`) for all 8 GFX9 targets.
 
 ## Known Limitations
 
-- **OpenImageDenoise GPU**: Blender 5.x bundles `OpenImageDenoise_device_hip.dll` compiled with ROCm 6.x, which cannot initialize on Windows HIP 5.7 runtimes. Use **OpenImageDenoise (CPU)** with **Prefilter: Fast** and **Quality: Balanced** for fast denoising.
 - **HIP-RT (Hardware Raytracing)**: Automatically kept disabled on GFX9.
 
 ## Building From Source

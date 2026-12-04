@@ -149,7 +149,7 @@ __declspec(dllexport) hipError_t shim_hipGetDevicePropertiesR0600(hipDeviceProp_
   if (res == hipSuccess) {
     record_base_arch(prop->gcnArchName);
     if (strncmp(g_detected_arch, "gfx9", 4) == 0) {
-      strcpy(prop->gcnArchName, "gfx1010");
+      strcpy(prop->gcnArchName, "gfx1030");
       prop->major = 10;
       prop->minor = 1;
     }
@@ -175,10 +175,10 @@ __declspec(dllexport) hipError_t shim_hipGetDevicePropertiesR0600(hipDeviceProp_
     if (fn_props(raw_buf, deviceId) == hipSuccess) {
       extract_gfx_arch(raw_buf, sizeof(raw_buf), prop->gcnArchName, sizeof(prop->gcnArchName));
       record_base_arch(prop->gcnArchName);
-      /* report gfx1010 so blender finds a precompiled fatbin and invokes hipModuleLoadData,
-         which our shim redirects to local kernel_<real_arch>.fatbin while keeping oidn/hiprt off */
+      /* report gfx1030 so blender enables oidn gpu and invokes hipModuleLoadData,
+         which our shim redirects to local kernel_<real_arch>.fatbin while keeping hiprt off */
       if (strncmp(g_detected_arch, "gfx9", 4) == 0) {
-        strcpy(prop->gcnArchName, "gfx1010");
+        strcpy(prop->gcnArchName, "gfx1030");
       }
     }
   }
