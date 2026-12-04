@@ -6,12 +6,11 @@ param(
 $ErrorActionPreference = "Stop"
 $installDir = Join-Path $env:LOCALAPPDATA "blender-hip-gfx9"
 $desktopDir = [Environment]::GetFolderPath("Desktop")
-$shortcutPath = Join-Path $desktopDir "Blender 5.1 (HIP GFX9).lnk"
 
 if ($Action -eq "uninstall") {
-  if (Test-Path $shortcutPath) {
-    Remove-Item $shortcutPath -Force
-    Write-Output "Removed shortcut: $shortcutPath"
+  Get-ChildItem -Path $desktopDir -Filter "Blender*(HIP GFX9).lnk" -ErrorAction SilentlyContinue | ForEach-Object {
+    Remove-Item $_.FullName -Force
+    Write-Output "Removed shortcut: $($_.FullName)"
   }
   if (Test-Path $installDir) {
     $shadowDir = Join-Path $installDir "shadow"
@@ -28,22 +27,47 @@ if ($Action -eq "uninstall") {
 $scriptDir = Split-Path -Parent $MyInvocation.MyCommand.Path
 $rootDir = Split-Path -Parent $scriptDir
 
-# locate blender installation (auto-detect + user confirmation)
-$candidates = @(@(
-  "C:\Program Files\Blender Foundation\Blender 5.1",
-  "$env:LOCALAPPDATA\Programs\Blender Foundation\Blender 5.1",
-  "C:\Program Files (x86)\Steam\steamapps\common\Blender"
-) | Where-Object { Test-Path (Join-Path $_ "blender.exe") })
+# locate blender installations (auto-detect all versions + user confirmation)
+$searchRoots = @(
+  "C:\Program Files\Blender Foundation",
+  "$env:LOCALAPPDATA\Programs\Blender Foundation"
+)
+$candidates = @()
+foreach ($sr in $searchRoots) {
+  if (Test-Path $sr) {
+    $candidates += Get-ChildItem -Path $sr -Directory -Filter "Blender*" -ErrorAction SilentlyContinue |
+      Sort-Object Name -Descending |
+      Where-Object { Test-Path (Join-Path $_.FullName "blender.exe") } |
+      Select-Object -ExpandProperty FullName
+  }
+}
+$steamBlender = "C:\Program Files (x86)\Steam\steamapps\common\Blender"
+if (Test-Path (Join-Path $steamBlender "blender.exe")) {
+  $candidates += $steamBlender
+}
 
 $detectedBlender = if ($candidates.Count -gt 0) { $candidates[0] } else { "" }
 
 Write-Output "=== Blender HIP GFX9 Installer ==="
-if ($detectedBlender) {
+if ($candidates.Count -gt 1) {
+  Write-Output "Detected Blender installations:"
+  for ($i = 0; $i -lt $candidates.Count; $i++) {
+    Write-Output "  [$($i + 1)] $($candidates[$i])"
+  }
+  $inputDir = Read-Host "Press Enter for [1], enter a number, or paste a custom Blender folder path"
+  if ([string]::IsNullOrWhiteSpace($inputDir)) {
+    $blenderDir = $candidates[0]
+  } elseif ($inputDir -match '^\d+$' -and [int]$inputDir -ge 1 -and [int]$inputDir -le $candidates.Count) {
+    $blenderDir = $candidates[[int]$inputDir - 1]
+  } else {
+    $blenderDir = $inputDir.Trim('"').Trim()
+  }
+} elseif ($detectedBlender) {
   Write-Output "Detected Blender directory: $detectedBlender"
   $inputDir = Read-Host "Press Enter to use this directory, or paste a custom Blender folder path"
   $blenderDir = if ([string]::IsNullOrWhiteSpace($inputDir)) { $detectedBlender } else { $inputDir.Trim('"').Trim() }
 } else {
-  $blenderDir = (Read-Host "Blender 5.1 was not auto-detected. Enter the folder containing blender.exe").Trim('"').Trim()
+  $blenderDir = (Read-Host "Blender was not auto-detected. Enter the folder containing blender.exe").Trim('"').Trim()
 }
 
 $blenderExe = Join-Path $blenderDir "blender.exe"
@@ -159,12 +183,15 @@ if ($kernelSrc) {
 }
 
 # create desktop shortcut with official blender icon
+$blenderLabel = Split-Path -Leaf $blenderDir
+if ($blenderLabel -notmatch '^Blender') { $blenderLabel = "Blender" }
+$shortcutPath = Join-Path $desktopDir "$blenderLabel (HIP GFX9).lnk"
 $wsh = New-Object -ComObject WScript.Shell
 $sc = $wsh.CreateShortcut($shortcutPath)
 $sc.TargetPath = Join-Path $installDir "blender-hip-launcher.exe"
 $sc.WorkingDirectory = $blenderDir
 $sc.IconLocation = "$blenderExe,0"
-$sc.Description = "Launch Blender 5.1 with AMD GFX9 HIP support"
+$sc.Description = "Launch $blenderLabel with AMD GFX9 HIP support"
 $sc.Save()
 
 Write-Output ""
