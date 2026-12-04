@@ -1,15 +1,15 @@
 # blender-hip-gfx9
 
-Enable Cycles HIP GPU rendering and GPU-accelerated OpenImageDenoise (OIDN) on Windows for **AMD GFX9 (GCN 5.0)** GPUs in modern Blender releases without modifying Windows system files, GPU drivers, or Blender's installation directory.
+Enable Cycles HIP GPU rendering and GPU-accelerated OpenImageDenoise (OIDN) on **Windows** and **Linux** for **AMD GFX9 (GCN 5.0)** GPUs in modern Blender releases without modifying system files, GPU drivers, or Blender's installation directory.
 
 ## Verified Blender Versions
 
-| Blender Version | Status | Notes |
-| --- | --- | --- |
-| **Blender 4.5 LTS** | Verified | Full 8-target GFX9 release package available (E2E verified on 4.5.9) |
-| **Blender 5.1** | Verified | Full 8-target GFX9 release package available (E2E verified on 5.1.2) |
-| **Blender 5.2 LTS** | Verified | Full 8-target GFX9 release package available (E2E verified on 5.2.5) |
-| **Blender 5.3** | Verified | Full 8-target GFX9 release package available (E2E verified on 5.3.0) |
+| Blender Version | Windows (ROCm 5.7) | Linux (Ubuntu 24.04, ROCm 6.4) | Bundled OIDN Version |
+| --- | --- | --- | --- |
+| **Blender 4.5 LTS** | Verified (4.5.9) | Verified (4.5.17) | `2.3.3` |
+| **Blender 5.1** | Verified (5.1.2) | Verified (5.1.2) | `2.4.1` |
+| **Blender 5.2 LTS** | Verified (5.2.5) | Verified (5.2.5) | `2.5.0` |
+| **Blender 5.3** | Verified (5.3.0) | Verified (5.3.0) | `2.5.0` |
 
 ## Supported GPUs (AMD GFX9)
 
@@ -24,46 +24,88 @@ Enable Cycles HIP GPU rendering and GPU-accelerated OpenImageDenoise (OIDN) on W
 | `gfx90a` | Instinct MI200 / MI210 / MI250 |
 | `gfx90c` | Ryzen 4000 / 5000 / 7030 APUs (Renoir / Cezanne / Barcelo) |
 
-### Runtime Support
-- **HIP 5.7 (`C:\Windows\System32\amdhip64.dll`)**: Verified via `amdhip64_6.dll`.
-- **HIP 6+ (`C:\Windows\System32\amdhip64_6.dll`)**: Experimental support included via `amdhip64_7.dll`, automatically selected by `install.cmd`.
+## Quick Start (Windows)
 
-## Quick Start (Windows Only)
-
-> **Important**: All precompiled release ZIPs (`*-win64.zip`) are **for Windows only** (built with the Windows ROCm 5.7 toolchain for artifact-free compatibility with Windows `amdhip64.dll`). Linux users should not use the Windows release ZIPs and can see the experimental `linux/` directory instead.
+> **Important**: All precompiled release ZIPs (`*-win64.zip`) are **for Windows only** (built with the Windows ROCm 5.7 toolchain for artifact-free compatibility with Windows `amdhip64.dll`).
 
 No ROCm SDK or compiler installation is required for Windows end users.
 
-1. Download the release ZIP for your Blender version from **GitHub Releases** and extract it.
+1. Download the release ZIP matching your Blender version from **GitHub Releases** and extract it.
 2. Double-click **`install.cmd`**:
-   - Auto-detects your Blender directory and asks you to confirm or enter a custom path (supports standard, Steam, and portable installs).
-   - Auto-detects your GFX9 architecture and Windows HIP runtime version.
-   - Installs the matching shim, native GUI launcher, precompiled Cycles kernel, and ROCm 5.7 GPU OIDN module (`OpenImageDenoise_device_hip.dll`) into `%LOCALAPPDATA%\blender-hip-gfx9\`.
+   - Auto-detects installed Blender versions (`4.5`, `5.1`, `5.2`, `5.3`, Steam, or custom path).
+   - Auto-detects your GFX9 architecture and Windows HIP runtime (`amdhip64.dll` 5.7 or experimental HIP 6+).
+   - Installs the matching shim, native GUI launcher, precompiled Cycles kernel, and version-matched ROCm 5.7 GPU OIDN module (`OpenImageDenoise_device_hip.dll`) into `%LOCALAPPDATA%\blender-hip-gfx9\`.
    - Sets up a lightweight user-space shadow directory (`%LOCALAPPDATA%\blender-hip-gfx9\shadow\`) using NTFS junctions for Blender's data folders so Blender loads the ROCm 5.7 OIDN GPU module without touching `C:\Program Files`.
-   - Creates a Desktop shortcut named **`Blender 5.1 (HIP GFX9)`** with Blender's official icon.
+   - Creates a Desktop shortcut named **`Blender <version> (HIP GFX9)`** with Blender's official icon.
 3. Launch Blender from the Desktop shortcut, then open **Edit > Preferences > System > HIP** and enable your AMD GPU.
 
-To remove the shortcut and all installed files cleanly, run **`uninstall.cmd`**.
+To remove all shortcuts and installed files cleanly, run **`uninstall.cmd`**.
 
-## Benchmark (Ryzen 3 3200G / Vega 8 `gfx902`)
+## Quick Start (Linux)
 
-Test scene: 1024x1024, 128 samples, 8 bounces, no denoising (subdivided metallic Suzanne, glass sphere, glossy sphere, reflective floor, area light):
+Verified on bare-metal Ubuntu 24.04 with ROCm 6.4 across Blender 4.5.17 LTS, 5.1.2, 5.2.5 LTS, and 5.3.0 (including Cycles HIP and GPU OIDN).
+
+### Prerequisites
+- ROCm 6.4 HIP userspace (`hip-runtime-amd` from `repo.radeon.com`), and your user added to the `render` and `video` groups (`sudo usermod -aG render,video $USER`).
+- **GFX9 APUs (`gfx902`, `gfx909`, `gfx90c`)**: Add `amdgpu.noretry=1 amdgpu.gpu_recovery=1 iommu=pt` to `GRUB_CMDLINE_LINUX_DEFAULT` in `/etc/default/grub`, run `sudo update-grub`, and reboot to prevent KFD XNACK page-fault lockups in GUI Viewport Rendered mode.
+
+### Precompiled Release Install (Recommended)
+1. Download `blender-hip-gfx9-blender<version>-linux-x64.tar.gz` from **GitHub Releases** and extract it.
+2. Run `./install.sh` (installs the shim, precompiled 8-target Cycles kernels, version-matched GPU OIDN module, and desktop launcher `Blender (HIP GFX9)`).
+3. Launch Blender from the app menu, then open **Edit > Preferences > System > HIP** and enable your AMD GPU.
+
+To remove all installed Linux files and shortcuts cleanly, run `./uninstall.sh`.
+
+### Building From Source (Linux)
+*(Only needed if you want to compile the shim, kernels, or OIDN locally; requires `gcc`, `cmake`, `ninja-build`, `hip-dev`, and `hipcc`.)*
+1. Compile the Linux `LD_PRELOAD` shim:
+   ```bash
+   cd linux
+   chmod +x build_linux.sh install.sh uninstall.sh build_oidn_linux.sh
+   ./build_linux.sh
+   ```
+2. Compile the Cycles kernel for your GFX9 architecture (example for `gfx902` and Blender 5.1):
+   ```bash
+   mkdir -p ../kernel/out
+   /opt/rocm/bin/hipcc --offload-arch=gfx902 --genco -O1 -ffast-math -std=c++17 \
+     -DWITH_NANOVDB -DHIPCC \
+     -I /path/to/blender/5.1/scripts/addons_core/cycles/source \
+     -o ../kernel/out/kernel_gfx902.fatbin \
+     /path/to/blender/5.1/scripts/addons_core/cycles/source/kernel/device/hip/kernel.cpp
+   ```
+3. *(Optional)* Build GPU OIDN for your Blender version (`2.3.3` for 4.5, `2.4.1` for 5.1, `2.5.0` for 5.2/5.3):
+   ```bash
+   ./build_oidn_linux.sh 2.4.1
+   ```
+4. Install the desktop launcher (`Blender (HIP GFX9)`):
+   ```bash
+   ./install.sh
+   ```
+   Or launch directly from a terminal:
+   ```bash
+   HSA_XNACK=0 \
+   LD_LIBRARY_PATH="/opt/rocm/lib" \
+   BLENDER_HIP_GFX9_DIR="$HOME/.local/share/blender-hip-gfx9" \
+   LD_PRELOAD="$HOME/.local/share/blender-hip-gfx9/libhip_gfx9_shim.so" \
+   blender
+   ```
+5. Open **Edit > Preferences > System > HIP** and enable your AMD GPU.
+
+To remove all installed Linux files and shortcuts cleanly, run `./linux/uninstall.sh`.
+
+## Benchmarks (Ryzen 3 3200G / Vega 8 `gfx902`)
+
+### Windows Cycles HIP (No Denoising, 1024x1024, 128 samples, 8 bounces)
 
 | Device | Tile Size | Render Time |
 | --- | --- | --- |
-| **GPU HIP (`AMD Radeon Vega 8`)** | **`256`** | **`48.27s` (~1.83x faster than best CPU)** |
+| **GPU HIP (`AMD Radeon Vega 8`)** | **`256`** | **`48.27s` (`1.83x` vs CPU)** |
 | **GPU HIP (`AMD Radeon Vega 8`)** | **`512`** | **`49.05s`** |
 | GPU HIP (`AMD Radeon Vega 8`) | `1024` (full frame) | `50.77s` |
 | GPU + CPU (Hybrid) | `1024` (full frame) | `54.91s` |
 | CPU only (`AMD Ryzen 3 3200G`) | `1024` (full frame) | `88.19s` |
-| CPU only (`AMD Ryzen 3 3200G`) | `256` | `88.21s` |
-| CPU only (`AMD Ryzen 3 3200G`) | `64` | `88.75s` |
 
-On APUs with shared system memory, enabling only the GPU in Preferences with a tile size of `256` to `512` is recommended for medium and heavy scenes so CPU and iGPU do not compete for RAM bandwidth and power budget.
-
-### GPU OpenImageDenoise (OIDN 2.4.1) Benchmark (Ryzen 3 3200G / Vega 8 `gfx902`)
-
-1024x1024, 32 samples, `Prefilter: Accurate`, `Quality: High` (3 full UNet passes: albedo, normal, HDR):
+### Windows GPU OIDN 2.4.1 (1024x1024, 32 samples, `Prefilter: Accurate`, `Quality: High`)
 
 | Denoise Mode | Total Time | Estimated Denoise Time | Speedup vs CPU |
 | --- | --- | --- | --- |
@@ -72,76 +114,43 @@ On APUs with shared system memory, enabling only the GPU in Preferences with a t
 | OIDN GPU baseline (`128x128` tile only) | `13.13s` | `~9.20s` | `1.34x` |
 | **OIDN GPU optimized (`128x128` + `128x64` tiles)** | **`8.45s`** | **`~4.52s`** | **`2.72x`** |
 
+### Linux Cycles HIP + GPU OIDN (Ubuntu 24.04, ROCm 6.4, 1024x1024, 32 samples, `Prefilter: Accurate`, `Quality: High`)
+
+| Mode | Total Time | Estimated Denoise Time | Speedup vs CPU |
+| --- | --- | --- | --- |
+| **GPU HIP (`-O1`, no denoising)** | **`12.56s`** | `0s` | **`1.67x` vs CPU (`21.03s`)** |
+| CPU only (no denoising) | `21.03s` | `0s` | `1.0x` |
+| **GPU HIP + GPU OIDN (`128x64` tile)** | **`20.61s`** | **`~8.05s`** | **`1.33x` vs CPU OIDN (`~10.74s`)** |
+| GPU HIP + CPU OIDN | `23.30s` | `~10.74s` | `1.0x` |
+
+On APUs with shared system memory, enabling only the GPU in Preferences with a tile size of `256` to `512` is recommended so CPU and iGPU do not compete for RAM bandwidth and power budget.
+
 ## How It Works
 
-1. **Universal C Shim (`shim/`)**:
-   - `amdhip64_6.dll` forwards HIP calls to `C:\Windows\System32\amdhip64.dll` via PE export forwarding, translates `hipGetDevicePropertiesR0600` and `hipMemoryType` across 2D/3D texture and pointer APIs, and satisfies Blender's driver and compute capability checks.
-   - `amdhip64_7.dll` (experimental) forwards directly to `C:\Windows\System32\amdhip64_6.dll` for systems with HIP 6+ drivers.
-   - Both shims report `gcnArchName = "gfx1030"` with `major = 10, minor = 1` so Cycles enables GPU OIDN and invokes `hipModuleLoadData` (which the shim redirects to local `kernel_<real_arch>.fatbin`), while keeping HIP-RT disabled.
-2. **ROCm 5.7 GPU OpenImageDenoise (`oidn/OpenImageDenoise_device_hip.dll`)**:
-   - Built with Windows ROCm 5.7 (Code Object v4) and MSVC for all 8 GFX9 targets (`gfx900` through `gfx90c`), compatible with Blender's bundled `OpenImageDenoise.dll`, `OpenImageDenoise_core.dll`, and `OpenImageDenoise_device_cpu.dll` (so CPU OIDN fallback remains available when "Use GPU" is unchecked).
-   - Includes Composable Kernel (CK) fixes for GFX9 (`CK_BUFFER_RESOURCE_3RD_DWORD` and device arch guards) plus a custom `128x64` DL convolution tile configuration alongside the default `128x128` tile. Because most OIDN UNet layers have 32 to 64 output channels, the `128x64` tile eliminates half the wasted padding compute and cuts GPU denoise time roughly in half on Vega 8.
-3. **User-Space Shadow Directory & Native GUI Launcher (`launcher/blender-hip-launcher.exe`)**:
-   - `install.cmd` creates `%LOCALAPPDATA%\blender-hip-gfx9\shadow\` using NTFS directory junctions for Blender's large data folders and overrides only `blender.shared\OpenImageDenoise_device_hip.dll`, leaving Blender's installation directory completely untouched.
-   - `blender-hip-launcher.exe` prepends `%LOCALAPPDATA%\blender-hip-gfx9\` to `PATH` for the child `blender.exe` process without flashing a console window and forwards command-line arguments (including `.blend` drag-and-drop).
-4. **Precompiled Kernels (`kernel/`)**:
-   - Built offline with ROCm 5.7 (`-O3 -ffast-math -DWITH_NANOVDB -DHIPCC`) for all 8 GFX9 targets.
+1. **HIP Shims (`shim/` for Windows, `linux/shim_linux.c` for Linux)**:
+   - Report `gcnArchName = "gfx1030"` with `major = 10, minor = 1` so Cycles enables GPU rendering and GPU OIDN while keeping HIP-RT disabled, and redirect `hipModuleLoad` / `hipModuleLoadData` to the local `kernel_<real_arch>.fatbin`.
+   - On Windows, `amdhip64_6.dll` forwards calls to `C:\Windows\System32\amdhip64.dll` via PE export forwarding and translates `hipGetDevicePropertiesR0600` and `hipMemoryType` across 2D/3D APIs (`amdhip64_7.dll` provides experimental HIP 6+ forwarding).
+   - On Linux, `libhip_gfx9_shim.so` intercepts `dlsym` via `dlvsym(RTLD_NEXT, "dlsym", "GLIBC_2.2.5")` to hook Blender's `hipew` loader, supports both ROCm 6.4 and ROCm 5.7, and safely disables OpenGL/Vulkan+KFD interop on `gfx9*` by default (`BLENDER_HIP_GFX9_INTEROP=1` to override) to prevent Raven Ridge/Picasso XNACK lockups.
+2. **GPU OpenImageDenoise (`oidn/` and `linux/build_oidn_linux.sh`)**:
+   - Built for all 8 GFX9 targets (`gfx900` through `gfx90c`) matching each Blender version's bundled OIDN (`2.3.3`, `2.4.1`, `2.5.0`), keeping CPU OIDN fallback intact when **Use GPU** is unchecked.
+   - Includes Composable Kernel (CK) fixes for GFX9 (`CK_BUFFER_RESOURCE_3RD_DWORD` and device architecture guards) plus a custom `128x64` DL convolution tile alongside the default `128x128` tile, cutting wasted padding compute in half on 32 to 64 channel UNet layers.
+3. **100% User-Space Deployment**:
+   - Never modifies `C:\Program Files`, `System32`, `DriverStore`, or `/usr`.
 
 ## Known Limitations
 
 - **HIP-RT (Hardware Raytracing)**: Automatically kept disabled on GFX9.
 
-## Building From Source
+## Building From Source (Windows)
 
-Prerequisites: **LLVM-MinGW (UCRT)** (`clang`) for the shim and launcher, plus **AMD HIP SDK 5.7 Core** if compiling kernels.
+Prerequisites: **LLVM-MinGW (UCRT)** (`clang`) for the shim and launcher, **AMD HIP SDK 5.7 Core** for kernels and OIDN, plus **Visual Studio 2022 Build Tools (MSVC)** for OIDN.
 
 ```powershell
 .\shim\build_shim.ps1
 .\launcher\build_launcher.ps1
 .\kernel\build_kernels.ps1
+.\oidn\build_oidn_win.ps1 -Version 2.4.1
 ```
-
-## Linux Usage (Experimental)
-
-Precompiled release ZIPs are for Windows only. On Linux, build the `LD_PRELOAD` shim and Cycles kernel locally using your installed ROCm toolchain:
-
-### Prerequisites
-- ROCm / HIP runtime (`libamdhip64.so`) installed, and your user added to the `render` and `video` groups.
-- `gcc` and `hipcc` (ROCm compiler) installed.
-
-### Steps
-1. Compile the Linux `LD_PRELOAD` shim:
-   ```bash
-   cd linux
-   chmod +x build_linux.sh install.sh
-   ./build_linux.sh
-   ```
-2. Compile the Cycles kernel for your GFX9 architecture (example for `gfx902` and Blender 5.1):
-   ```bash
-   mkdir -p ../kernel/out
-   hipcc --offload-arch=gfx902 --genco -O1 -ffast-math -std=c++17 \
-     -DWITH_NANOVDB -DHIPCC \
-     -I /path/to/blender/5.1/scripts/addons_core/cycles/source \
-     -o ../kernel/out/kernel_gfx902.fatbin \
-     /path/to/blender/5.1/scripts/addons_core/cycles/source/kernel/device/hip/kernel.cpp
-   ```
-3. Run the installer to create a desktop application entry (`Blender (HIP GFX9)`):
-   ```bash
-   ./install.sh
-   ```
-   Or launch Blender directly from a terminal:
-   ```bash
-   BLENDER_HIP_GFX9_DIR="$HOME/.local/share/blender-hip-gfx9" \
-   LD_PRELOAD="$HOME/.local/share/blender-hip-gfx9/libhip_gfx9_shim.so" \
-   blender
-   ```
-4. Open **Edit > Preferences > System > HIP** and enable your AMD GFX9 GPU.
-
-> **Status**: `linux/shim_linux.c` is CI mock-tested on Ubuntu (`verify-linux-shim`). Physical Linux GPU rendering tests are still pending community feedback.
-
-## Roadmap
-
-- Verify and package precompiled Linux releases after physical Linux GPU testing.
 
 ## License
 
